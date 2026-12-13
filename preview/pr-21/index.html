@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#1B2A4A">
+    <title>CapitalGain｜不動産ボードゲーム</title>
+    <style>
+      /* 画面いっぱいに出す。スクロール・拡大・長押しのメニューは出さない */
+      html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #1B2A4A;
+        overscroll-behavior: none; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+      #unity-canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; display: block; background: #FBF8F1; outline: none; }
+      /* 読み込み中の画面（紺の地に明るい金の文字と、金のバー） */
+      #loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+        background: #1B2A4A; color: #F4EBD3; font-family: 'Noto Sans JP', sans-serif; gap: 18px; }
+      #loading .logo { font-family: 'Cinzel', serif; font-size: 34px; letter-spacing: 1px; color: #E8C55A; }
+      #loading .sub { font-size: 15px; color: #C9BC97; }
+      #bar { width: min(260px, 70vw); height: 8px; border-radius: 4px; background: #8A7230; overflow: hidden; }
+      #fill { width: 0; height: 100%; background: #E8C55A; }
+      #error { display: none; max-width: 80vw; font-size: 15px; line-height: 1.6; text-align: center; }
+    </style>
+  </head>
+  <body><div style="position:fixed;left:8px;bottom:8px;z-index:9;pointer-events:none;background:#1B2A4A;color:#E8C15A;font:12px sans-serif;padding:3px 10px;border-radius:10px;opacity:.85">お試し版 pr-21</div>
+    <canvas id="unity-canvas" tabindex="-1"></canvas>
+    <div id="loading">
+      <div class="logo">CapitalGain</div>
+      <div class="sub">読み込んでいます…</div>
+      <div id="bar"><div id="fill"></div></div>
+      <div id="error"></div>
+    </div>
+    <script src="Build/Web.loader.js"></script>
+    <script>
+      var canvas = document.querySelector("#unity-canvas");
+      createUnityInstance(canvas, {
+        arguments: [],
+        dataUrl: "Build/Web.data.unityweb",
+        frameworkUrl: "Build/Web.framework.js.unityweb",
+        codeUrl: "Build/Web.wasm.unityweb",
+        streamingAssetsUrl: "StreamingAssets",
+        companyName: "DefaultCompany",
+        productName: "CapitalGain",
+        productVersion: "0.1.0",
+        // 高精細な画面でも重くなりすぎないよう、描く細かさは2倍までにする
+        devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+      }, function (progress) {
+        document.querySelector("#fill").style.width = Math.round(progress * 100) + "%";
+      }).then(function () {
+        document.querySelector("#loading").style.display = "none";
+      }).catch(function (message) {
+        document.querySelector(".sub").textContent = "うまく読み込めませんでした";
+        var e = document.querySelector("#error");
+        e.style.display = "block";
+        e.textContent = message;
+      });
+    </script>
+  </body>
+</html>
