@@ -20,6 +20,20 @@
       #bar { width: min(260px, 70vw); height: 8px; border-radius: 4px; background: #8A7230; overflow: hidden; }
       #fill { width: 0; height: 100%; background: #E8C55A; }
       #error { display: none; max-width: 80vw; font-size: 15px; line-height: 1.6; text-align: center; }
+      /* Privacy is a same-page reading dialog, independent of pop-up permission. */
+      html.cg-privacy-open, html.cg-privacy-open body { touch-action: auto; -webkit-user-select: text; user-select: text; }
+      #cg-privacy { position: fixed; inset: 0; box-sizing: border-box; width: min(100%, 680px); max-width: 100%; height: 100%; height: 100dvh; max-height: 100%; margin: auto; padding: 0; border: 0; background: #FBF8F1; color: #1B2A4A; font: 17px/1.75 system-ui, sans-serif; z-index: 9999; touch-action: auto; overflow: hidden; }
+      #cg-privacy:not([open]) { display: none; }
+      #cg-privacy[open] { display: flex; flex-direction: column; }
+      #cg-privacy::backdrop { background: rgba(27,42,74,.7); }
+      #cg-privacy-bar { display:flex; align-items:center; justify-content:space-between; gap:12px; padding: max(12px,env(safe-area-inset-top)) 16px 12px; background:#1B2A4A; color:#FBF8F1; flex:none; }
+      #cg-privacy-bar h1 { font-size:18px; line-height:1.35; margin:0; }
+      #cg-privacy button { min-height:44px; padding:8px 16px; border:1px solid #D6BB66; border-radius:10px; color:#1B2A4A; background:#FBF8F1; font:600 16px system-ui; flex:none; }
+      #cg-privacy-content { overflow:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; touch-action:pan-y; flex:1; min-height:0; padding:16px 20px max(24px,env(safe-area-inset-bottom)); overflow-wrap:anywhere; }
+      #cg-privacy-content h1 { font-size:24px; line-height:1.4; }
+      #cg-privacy-content h2 { font-size:20px; margin-top:1.5em; border-bottom:1px solid #C9BC97; }
+      #cg-privacy-content aside { padding:14px; background:#F4EBD3; border-radius:10px; }
+      #cg-privacy-content a { color:#164F77; text-decoration:underline; }
     </style>
   </head>
   <body>
@@ -29,15 +43,156 @@
       <div class="sub">読み込んでいます…</div>
       <div id="bar"><div id="fill"></div></div>
       <div id="error"></div>
+      <a id="cg-privacy-link" href="StreamingAssets/privacy.html" style="color:#F4EBD3; font-size:14px; pointer-events:auto; touch-action:auto;">プライバシーポリシー</a>
     </div>
-    <script src="Build/InvestorPeekIncomePreview.loader.js"></script>
+    <dialog id="cg-privacy" aria-labelledby="cg-privacy-title">
+      <div id="cg-privacy-bar"><h1 id="cg-privacy-title">プライバシーポリシー</h1><button type="button" id="cg-privacy-close" autofocus>閉じる</button></div>
+      <div id="cg-privacy-content" tabindex="0">
+        <p id="cg-privacy-status" role="status">読み込んでいます…</p>
+        <div id="cg-privacy-body"></div>
+        <p><a id="cg-privacy-direct" href="StreamingAssets/privacy.html">別ページで開く（ゲーム画面から移動します）</a></p>
+      </div>
+    </dialog>
+    <script id="cg-privacy-handler">
+      (function () {
+        var dialog = document.getElementById("cg-privacy");
+        var closeButton = document.getElementById("cg-privacy-close");
+        var content = document.getElementById("cg-privacy-content");
+        var status = document.getElementById("cg-privacy-status");
+        var body = document.getElementById("cg-privacy-body");
+        var canvas = document.getElementById("unity-canvas");
+        var loading = document.getElementById("loading");
+        var opener = document.getElementById("cg-privacy-link");
+        var policy = new URL("StreamingAssets/privacy.html", document.baseURI);
+        var previousFocus, loaded = false, fetching = false;
+        var originalOpen = window.open;
+        function copyNode(node, dest) {
+          if (node.nodeType === 3) { dest.appendChild(document.createTextNode(node.nodeValue)); return; }
+          if (node.nodeType !== 1) return;
+          var name = node.tagName.toLowerCase();
+          if (["h1","h2","h3","p","aside","ul","ol","li","strong","em","small","br","a"].indexOf(name) < 0) return;
+          var el = document.createElement(name);
+          if (name === "a") {
+            var target;
+            try { target = new URL(node.getAttribute("href"), policy); } catch (_) { return; }
+            // The standalone page's return link is unnecessary in this dialog.
+            if (target.origin === policy.origin || target.protocol !== "https:") return;
+            el.href = target.href; el.target = "_blank"; el.rel = "noopener noreferrer";
+          }
+          Array.prototype.forEach.call(node.childNodes, function (child) { copyNode(child, el); });
+          if (name !== "p" || el.textContent.trim() || el.children.length) dest.appendChild(el);
+        }
+        function loadPolicy() {
+          if (loaded || fetching) return;
+          fetching = true;
+          status.textContent = "読み込んでいます…";
+          fetch(policy.href, { credentials: "same-origin", cache: "no-cache" }).then(function (res) {
+            if (!res.ok) throw new Error("Policy unavailable");
+            return res.text();
+          }).then(function (html) {
+            var main = new DOMParser().parseFromString(html, "text/html").querySelector("main");
+            if (!main || !main.querySelector("h1")) throw new Error("Policy missing");
+            var fragment = document.createDocumentFragment();
+            Array.prototype.forEach.call(main.childNodes, function (node) { copyNode(node, fragment); });
+            body.replaceChildren(fragment); loaded = true; status.textContent = "";
+          }).catch(function () {
+            status.textContent = "表示できませんでした。下の「別ページで開く」をお試しください。";
+          }).finally(function () { fetching = false; });
+        }
+        function openPolicy() {
+          if (dialog.open || dialog.hasAttribute("open")) return;
+          previousFocus = document.activeElement;
+          document.documentElement.classList.add("cg-privacy-open");
+          canvas.inert = true; loading.inert = true;
+          if (typeof dialog.showModal === "function") dialog.showModal();
+          else dialog.setAttribute("open", "");
+          content.scrollTop = 0; closeButton.focus(); loadPolicy();
+        }
+        function cleanup() {
+          document.documentElement.classList.remove("cg-privacy-open");
+          canvas.inert = false; loading.inert = false;
+          if (previousFocus && previousFocus.isConnected) previousFocus.focus();
+        }
+        function closePolicy() {
+          if (typeof dialog.close === "function") dialog.close();
+          else dialog.removeAttribute("open");
+          cleanup();
+        }
+        closeButton.addEventListener("click", closePolicy);
+        dialog.addEventListener("cancel", function (event) { event.preventDefault(); closePolicy(); });
+        opener.addEventListener("click", function (event) { event.preventDefault(); openPolicy(); });
+        // Existing Unity builds call CgOpenTab asynchronously. Intercept ONLY the exact same-origin
+        // privacy URL. Other destinations retain the browser's original window.open behavior.
+        window.open = function (url) {
+          try {
+            var target = new URL(url, document.baseURI);
+            if (target.origin === policy.origin && target.pathname === policy.pathname) { openPolicy(); return null; }
+          } catch (_) {}
+          return originalOpen.apply(window, arguments);
+        };
+      })();
+    </script>
+    <script>
+      // Release default: no tag download, cookie setup or measurement. Enable only in an approved build.
+      (function () {
+        var enabled = false;
+        var measurementId = "";
+        if (!enabled || !/^G-[A-Z0-9]+$/.test(measurementId)) return;
+
+        try {
+          var page = new URL(window.location.href);
+          var incomingSource = page.searchParams.get("utm_source");
+          var incomingMedium = page.searchParams.get("utm_medium");
+          page.search = "";
+          page.hash = "";
+          if (["threads", "instagram", "note"].indexOf(incomingSource) >= 0 && incomingMedium === "social") {
+            page.searchParams.set("utm_source", incomingSource);
+            page.searchParams.set("utm_medium", incomingMedium);
+          }
+          var referrer = "";
+          try {
+            var previous = new URL(document.referrer);
+            if (previous.protocol === "https:" || previous.protocol === "http:") referrer = previous.origin + "/";
+          } catch (_) {}
+          var active = true;
+          window.dataLayer = window.dataLayer || [];
+          window.gtag = function () { if (active) window.dataLayer.push(arguments); };
+          window.gtag("js", new Date());
+          window.gtag("config", measurementId, {
+            page_location: page.href,
+            page_referrer: referrer,
+            allow_google_signals: false,
+            allow_ad_personalization_signals: false
+          });
+
+          window.CgTrackAnalytics = function (name, count, url) {
+            if (name === "game_start" || name === "game_end") {
+              if (count !== 2 && count !== 3 && count !== 4) return;
+              window.gtag("event", name, { player_count: count });
+            } else if (name === "note_click" && url === "https://note.com/limber_llama5708/n/n776582da7237") {
+              window.gtag("event", name, { link_url: url });
+            }
+          };
+
+          var tag = document.createElement("script");
+          tag.async = true;
+          tag.onerror = function () { active = false; };
+          tag.src = "https://www.googletagmanager.com/gtag/js?id=" + encodeURIComponent(measurementId);
+          document.head.appendChild(tag);
+        } catch (_) {
+          // Analytics must never be needed to start Unity.
+          window.CgTrackAnalytics = undefined;
+        }
+      })();
+    </script>
+    <script src="Build/PrivacyReview.loader.js"></script>
     <script>
       var canvas = document.querySelector("#unity-canvas");
       createUnityInstance(canvas, {
         arguments: [],
-        dataUrl: "Build/InvestorPeekIncomePreview.data.unityweb",
-        frameworkUrl: "Build/InvestorPeekIncomePreview.framework.js.unityweb",
-        codeUrl: "Build/InvestorPeekIncomePreview.wasm.unityweb",
+        dataUrl: "Build/PrivacyReview.data.unityweb",
+        frameworkUrl: "Build/PrivacyReview.framework.js.unityweb",
+        codeUrl: "Build/PrivacyReview.wasm.unityweb",
         streamingAssetsUrl: "StreamingAssets",
         companyName: "DefaultCompany",
         productName: "CapitalGain",
