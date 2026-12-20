@@ -41,8 +41,10 @@
       .cg-choice { display:flex; flex-wrap:wrap; gap:12px; margin:16px 0 0; }
       .cg-choice button { box-sizing:border-box; flex:1 1 150px; min-height:48px; padding:10px; border:1px solid #1B2A4A; border-radius:12px; font:600 16px system-ui,sans-serif; background:#FBF8F1; color:#1B2A4A; }
       .cg-choice button:focus-visible { outline:3px solid #C9A537; outline-offset:2px; }
-      #cg-analytics-settings { border:1px solid #C9BC97; border-radius:12px; padding:14px; margin-bottom:20px; }
-      #cg-analytics-settings h2 { margin:0; font-size:19px; }
+      #cg-analytics-settings { margin:0 0 12px; }
+      #cg-analytics-settings summary { color:#164F77; text-decoration:underline; cursor:pointer; min-height:44px; line-height:44px; font-size:16px; }
+      #cg-analytics-settings summary:focus-visible { outline:2px solid #1B2A4A; outline-offset:2px; }
+      #cg-analytics-settings[open] { padding-bottom:16px; border-bottom:1px solid #C9BC97; }
       #cg-analytics-settings[hidden] { display:none; }
     </style>
   </head>
@@ -58,12 +60,12 @@
     <dialog id="cg-privacy" aria-labelledby="cg-privacy-title">
       <div id="cg-privacy-bar"><h1 id="cg-privacy-title">プライバシーポリシー</h1><button type="button" id="cg-privacy-close" autofocus>閉じる</button></div>
       <div id="cg-privacy-content" tabindex="0">
-        <section id="cg-analytics-settings" hidden aria-labelledby="cg-analytics-heading">
-          <h2 id="cg-analytics-heading">アクセス解析の設定</h2>
+        <details id="cg-analytics-settings" hidden>
+          <summary id="cg-analytics-heading">アクセス解析の設定</summary>
           <p id="cg-analytics-current" role="status">計測していません</p>
           <p>利用状況の計測は任意です。お子さまが遊ぶときは保護者の方が選んでください。</p>
           <div class="cg-choice"><button type="button" data-cg-choice="denied">許可しない</button><button type="button" data-cg-choice="granted">許可する</button></div>
-        </section>
+        </details>
         <p id="cg-privacy-status" role="status">読み込んでいます…</p>
         <div id="cg-privacy-body"></div>
         <p><a id="cg-privacy-direct" href="StreamingAssets/privacy.html">別ページで開く（ゲーム画面から移動します）</a></p>
@@ -276,14 +278,14 @@
         }
       })();
     </script>
-    <script src="Build/NotePrivacyGaReview.loader.js"></script>
+    <script src="Build/PrivacyTextLinkReview.loader.js"></script>
     <script>
       var canvas = document.querySelector("#unity-canvas");
       createUnityInstance(canvas, {
         arguments: [],
-        dataUrl: "Build/NotePrivacyGaReview.data.unityweb",
-        frameworkUrl: "Build/NotePrivacyGaReview.framework.js.unityweb",
-        codeUrl: "Build/NotePrivacyGaReview.wasm.unityweb",
+        dataUrl: "Build/PrivacyTextLinkReview.data.unityweb",
+        frameworkUrl: "Build/PrivacyTextLinkReview.framework.js.unityweb",
+        codeUrl: "Build/PrivacyTextLinkReview.wasm.unityweb",
         streamingAssetsUrl: "StreamingAssets",
         companyName: "DefaultCompany",
         productName: "CapitalGain",
