@@ -34,6 +34,16 @@
       #cg-privacy-content h2 { font-size:20px; margin-top:1.5em; border-bottom:1px solid #C9BC97; }
       #cg-privacy-content aside { padding:14px; background:#F4EBD3; border-radius:10px; }
       #cg-privacy-content a { color:#164F77; text-decoration:underline; }
+      #cg-consent { box-sizing:border-box; max-width:min(92vw,520px); width:520px; max-height:90vh; max-height:90dvh; overflow:auto; padding:24px; border:1px solid #D6BB66; border-radius:20px; color:#1B2A4A; background:#FBF8F1; font:16px/1.65 system-ui,sans-serif; touch-action:pan-y; z-index:10000; }
+      #cg-consent:not([open]) { display:none; }
+      #cg-consent::backdrop { background:rgba(27,42,74,.64); }
+      #cg-consent h1 { font-size:23px; line-height:1.25; margin:0 0 12px; }
+      .cg-choice { display:flex; flex-wrap:wrap; gap:12px; margin:16px 0 0; }
+      .cg-choice button { box-sizing:border-box; flex:1 1 150px; min-height:48px; padding:10px; border:1px solid #1B2A4A; border-radius:12px; font:600 16px system-ui,sans-serif; background:#FBF8F1; color:#1B2A4A; }
+      .cg-choice button:focus-visible { outline:3px solid #C9A537; outline-offset:2px; }
+      #cg-analytics-settings { border:1px solid #C9BC97; border-radius:12px; padding:14px; margin-bottom:20px; }
+      #cg-analytics-settings h2 { margin:0; font-size:19px; }
+      #cg-analytics-settings[hidden] { display:none; }
     </style>
   </head>
   <body>
@@ -48,6 +58,12 @@
     <dialog id="cg-privacy" aria-labelledby="cg-privacy-title">
       <div id="cg-privacy-bar"><h1 id="cg-privacy-title">プライバシーポリシー</h1><button type="button" id="cg-privacy-close" autofocus>閉じる</button></div>
       <div id="cg-privacy-content" tabindex="0">
+        <section id="cg-analytics-settings" hidden aria-labelledby="cg-analytics-heading">
+          <h2 id="cg-analytics-heading">アクセス解析の設定</h2>
+          <p id="cg-analytics-current" role="status">計測していません</p>
+          <p>利用状況の計測は任意です。お子さまが遊ぶときは保護者の方が選んでください。</p>
+          <div class="cg-choice"><button type="button" data-cg-choice="denied">許可しない</button><button type="button" data-cg-choice="granted">許可する</button></div>
+        </section>
         <p id="cg-privacy-status" role="status">読み込んでいます…</p>
         <div id="cg-privacy-body"></div>
         <p><a id="cg-privacy-direct" href="StreamingAssets/privacy.html">別ページで開く（ゲーム画面から移動します）</a></p>
@@ -132,67 +148,142 @@
         };
       })();
     </script>
-    <script>
-      // Release default: no tag download, cookie setup or measurement. Enable only in an approved build.
+    <dialog id="cg-consent" aria-labelledby="cg-consent-title">
+      <h1 id="cg-consent-title">アクセス解析について</h1>
+      <p>より遊びやすいゲームにするため、Google アナリティクスで訪問・ゲーム開始と終了・記事リンクの利用状況を測定できます。Cookieを使いますが、広告目的の追跡は行いません。</p>
+      <p>許可しなくても無料で同じように遊べます。お子さまは保護者の方と相談してください。メニューのプライバシーポリシーからいつでも変更できます。</p>
+      <p><a href="StreamingAssets/privacy.html" target="_blank" rel="noopener noreferrer">詳しいデータの取り扱い（別ページ）</a></p>
+      <div class="cg-choice"><button type="button" data-cg-choice="denied" autofocus>計測せず遊ぶ</button><button type="button" data-cg-choice="granted">許可して遊ぶ</button></div>
+    </dialog>
+    <script id="cg-analytics">
       (function () {
-        var enabled = false;
-        var measurementId = "";
+        var measurementId = "G-ETQ7RV4MGM";
+        var production = location.origin === "https://suncraftlab.github.io" &&
+          (location.pathname === "/capitalgain-web/" || location.pathname === "/capitalgain-web/index.html" || location.pathname === "/capitalgain-web");
+        var debugMode = (location.hostname === "localhost" || location.hostname === "127.0.0.1") &&
+          new URL(location.href).searchParams.get("cg-ga-debug") === "1";
+        var enabled = production || debugMode;
         if (!enabled || !/^G-[A-Z0-9]+$/.test(measurementId)) return;
-
-        try {
-          var page = new URL(window.location.href);
-          var incomingSource = page.searchParams.get("utm_source");
-          var incomingMedium = page.searchParams.get("utm_medium");
-          page.search = "";
-          page.hash = "";
-          if (["threads", "instagram", "note"].indexOf(incomingSource) >= 0 && incomingMedium === "social") {
-            page.searchParams.set("utm_source", incomingSource);
-            page.searchParams.set("utm_medium", incomingMedium);
+        var choiceKey = "capitalgain.analyticsConsent.v1";
+        var prompt = document.getElementById("cg-consent");
+        var settings = document.getElementById("cg-analytics-settings");
+        var current = document.getElementById("cg-analytics-current");
+        var canvas = document.getElementById("unity-canvas");
+        var loading = document.getElementById("loading");
+        var active = false, tag = null, choice = "";
+        var path = production ? "/capitalgain-web/" : "/";
+        var denied = {analytics_storage:"denied",ad_storage:"denied",ad_user_data:"denied",ad_personalization:"denied"};
+        var granted = {analytics_storage:"granted",ad_storage:"denied",ad_user_data:"denied",ad_personalization:"denied"};
+        window["ga-disable-" + measurementId] = true;
+        try { choice = localStorage.getItem(choiceKey) || ""; } catch (_) {}
+        function save(value) { choice = value; try { localStorage.setItem(choiceKey, value); } catch (_) {} }
+        function pageInfo() {
+          var original = new URL(location.href);
+          var page = new URL(production ? "https://suncraftlab.github.io/capitalgain-web/" : location.origin + "/");
+          var source = original.searchParams.get("utm_source"), medium = original.searchParams.get("utm_medium");
+          if (["threads","instagram","note"].indexOf(source) >= 0 && medium === "social") {
+            page.searchParams.set("utm_source", source); page.searchParams.set("utm_medium", medium);
           }
-          var referrer = "";
+          var ref = "";
           try {
-            var previous = new URL(document.referrer);
-            if (previous.protocol === "https:" || previous.protocol === "http:") referrer = previous.origin + "/";
+            var prev = new URL(document.referrer);
+            if (["threads.net","www.threads.net","threads.com","www.threads.com","instagram.com","www.instagram.com","l.instagram.com","note.com"].indexOf(prev.hostname) >= 0 && prev.protocol === "https:") ref = prev.origin + "/";
           } catch (_) {}
-          var active = true;
-          window.dataLayer = window.dataLayer || [];
-          window.gtag = function () { if (active) window.dataLayer.push(arguments); };
-          window.gtag("js", new Date());
-          window.gtag("config", measurementId, {
-            page_location: page.href,
-            page_referrer: referrer,
-            allow_google_signals: false,
-            allow_ad_personalization_signals: false
+          return {page_location:page.href,page_referrer:ref,page_title:"CapitalGain"};
+        }
+        function showStatus() {
+          settings.hidden = false;
+          current.textContent = active ? "計測を許可しています" : "計測していません";
+          Array.prototype.forEach.call(document.querySelectorAll("#cg-analytics-settings [data-cg-choice]"), function(btn) {
+            btn.setAttribute("aria-pressed", String(btn.dataset.cgChoice === choice));
           });
-
-          window.CgTrackAnalytics = function (name, count, url) {
-            if (name === "game_start" || name === "game_end") {
-              if (count !== 2 && count !== 3 && count !== 4) return;
-              window.gtag("event", name, { player_count: count });
-            } else if (name === "note_click" && url === "https://note.com/limber_llama5708/n/n776582da7237") {
-              window.gtag("event", name, { link_url: url });
-            }
-          };
-
-          var tag = document.createElement("script");
-          tag.async = true;
-          tag.onerror = function () { active = false; };
-          tag.src = "https://www.googletagmanager.com/gtag/js?id=" + encodeURIComponent(measurementId);
-          document.head.appendChild(tag);
-        } catch (_) {
-          // Analytics must never be needed to start Unity.
-          window.CgTrackAnalytics = undefined;
+        }
+        function eraseCookies() {
+          ["cg_ga","cg_ga_ETQ7RV4MGM","_cg_ga","_cg_ga_ETQ7RV4MGM"].forEach(function(name) {
+            document.cookie = name + "=; Max-Age=0; Path=" + path + "; SameSite=Lax";
+          });
+        }
+        function stop() {
+          active = false; window["ga-disable-" + measurementId] = true;
+          if (typeof window.gtag === "function" && tag) window.gtag("consent","update",denied);
+          eraseCookies(); showStatus();
+        }
+        function start() {
+          if(active) return;
+          window["ga-disable-" + measurementId] = false;
+          active = true;
+          window.dataLayer = window.dataLayer || [];
+          window.gtag = window.gtag || function(){window.dataLayer.push(arguments);};
+          if(!tag) {
+            window.gtag("consent","default",denied);
+            window.gtag("js",new Date());
+          }
+          window.gtag("consent","update",granted);
+          var safePage = pageInfo();
+          if (production && location.href !== safePage.page_location) {
+            try { history.replaceState(history.state, "", safePage.page_location); } catch (_) {}
+          }
+          var config = Object.assign(safePage,{
+            send_page_view:false, allow_google_signals:false, allow_ad_personalization_signals:false,
+            cookie_prefix:"cg", cookie_path:path, cookie_domain:"none", cookie_expires:5184000,
+            cookie_update:false
+          });
+          if (debugMode) config.debug_mode = true;
+          window.gtag("config",measurementId,config);
+          window.gtag("event","page_view",eventParams({}));
+          if (!tag) {
+            tag = document.createElement("script"); tag.async = true;
+            tag.src = "https://www.googletagmanager.com/gtag/js?id=" + encodeURIComponent(measurementId);
+            tag.onerror = function () { active = false; window["ga-disable-" + measurementId] = true; showStatus(); };
+            document.head.appendChild(tag);
+          }
+          showStatus();
+        }
+        function eventParams(extra) {
+          var params = Object.assign(pageInfo(),extra);
+          if (debugMode) params.debug_mode = true;
+          return params;
+        }
+        window.CgTrackAnalytics = function(name,count,url) {
+          if (!active || choice !== "granted") return;
+          if ((name === "game_start" || name === "game_end") && (count === 2 || count === 3 || count === 4)) {
+            window.gtag("event",name,eventParams({player_count:count}));
+          } else if(name === "note_click" && url === "https://note.com/limber_llama5708/n/n776582da7237") {
+            window.gtag("event",name,eventParams({link_url:url}));
+          }
+        };
+        function closePrompt() {
+          if (!prompt.hasAttribute("open")) return;
+          if(typeof prompt.close === "function") prompt.close(); else prompt.removeAttribute("open");
+          canvas.inert = false; loading.inert = false;
+          document.documentElement.classList.remove("cg-privacy-open");
+        }
+        function select(value) {
+          save(value);
+          if (value === "granted") start(); else stop();
+          closePrompt(); showStatus();
+        }
+        Array.prototype.forEach.call(document.querySelectorAll("[data-cg-choice]"), function(btn){
+          btn.addEventListener("click",function(){select(btn.dataset.cgChoice);});
+        });
+        prompt.addEventListener("cancel",function(e){e.preventDefault();select("denied");});
+        showStatus();
+        if(choice === "granted") start();
+        else if(choice !== "denied") {
+          document.documentElement.classList.add("cg-privacy-open");
+          canvas.inert = true; loading.inert = true;
+          if(typeof prompt.showModal === "function") prompt.showModal(); else prompt.setAttribute("open","");
         }
       })();
     </script>
-    <script src="Build/PrivacyReview.loader.js"></script>
+    <script src="Build/NotePrivacyGaReview.loader.js"></script>
     <script>
       var canvas = document.querySelector("#unity-canvas");
       createUnityInstance(canvas, {
         arguments: [],
-        dataUrl: "Build/PrivacyReview.data.unityweb",
-        frameworkUrl: "Build/PrivacyReview.framework.js.unityweb",
-        codeUrl: "Build/PrivacyReview.wasm.unityweb",
+        dataUrl: "Build/NotePrivacyGaReview.data.unityweb",
+        frameworkUrl: "Build/NotePrivacyGaReview.framework.js.unityweb",
+        codeUrl: "Build/NotePrivacyGaReview.wasm.unityweb",
         streamingAssetsUrl: "StreamingAssets",
         companyName: "DefaultCompany",
         productName: "CapitalGain",
