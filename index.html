@@ -247,6 +247,7 @@
           return params;
         }
         window.CgTrackAnalytics = function(name,count,url) {
+          syncStoredChoice();
           if (!active || choice !== "granted") return;
           if ((name === "game_start" || name === "game_end") && (count === 2 || count === 3 || count === 4)) {
             window.gtag("event",name,eventParams({player_count:count}));
@@ -261,6 +262,7 @@
           document.documentElement.classList.remove("cg-privacy-open");
         }
         function select(value) {
+          pendingRemoteGrant = false;
           save(value);
           if (value === "granted") start(); else stop();
           closePrompt(); showStatus();
@@ -269,6 +271,37 @@
           btn.addEventListener("click",function(){select(btn.dataset.cgChoice);});
         });
         prompt.addEventListener("cancel",function(e){e.preventDefault();select("denied");});
+        // Synchronize browser-wide choices, including restored/backgrounded tabs.
+        var pendingRemoteGrant = false;
+        function syncStoredChoice() {
+          var stored;
+          try { stored = localStorage.getItem(choiceKey) || ""; } catch (_) { return; }
+          if (stored !== "granted") {
+            pendingRemoteGrant = false;
+            if (choice !== stored || active) {
+              choice = stored;
+              stop();
+              if (stored === "denied") closePrompt();
+            }
+            return;
+          }
+          if (choice !== stored) {
+            choice = stored;
+            pendingRemoteGrant = true;
+            showStatus();
+            closePrompt();
+          }
+          if (pendingRemoteGrant && document.visibilityState !== "hidden") {
+            pendingRemoteGrant = false;
+            start();
+          }
+        }
+        window.addEventListener("storage", function(e) {
+          if (e.storageArea === localStorage && (e.key === choiceKey || e.key === null)) syncStoredChoice();
+        });
+        window.addEventListener("pageshow", syncStoredChoice);
+        document.addEventListener("visibilitychange", syncStoredChoice);
+
         showStatus();
         if(choice === "granted") start();
         else if(choice !== "denied") {
