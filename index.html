@@ -458,8 +458,16 @@
           if (!active || choice !== "granted") return;
           if ((name === "game_start" || name === "game_end") && (count === 2 || count === 3 || count === 4)) {
             window.gtag("event",name,eventParams({player_count:count}));
-          } else if(name === "note_click" && url === "https://note.com/limber_llama5708/n/n776582da7237") {
-            window.gtag("event",name,eventParams({link_url:url}));
+          } else if(name === "note_click" && typeof url === "string" && url.length <= 200 &&
+                    window.crypto && window.crypto.subtle && window.TextEncoder) {
+            // Keep the exact article allowlist without shipping the article URL in HTML.
+            window.crypto.subtle.digest("SHA-256",new TextEncoder().encode(url)).then(function(bytes) {
+              var digest = Array.from(new Uint8Array(bytes)).map(function(b){return b.toString(16).padStart(2,"0");}).join("");
+              syncStoredChoice();
+              if(active && choice === "granted" && digest === "3d4c61cbe704ec25e06b89aeb96cc5130b9f07d3b13a2b43f208a7d6c88caba2") {
+                window.gtag("event",name,eventParams({link_url:url}));
+              }
+            }).catch(function(){});
           }
         };
         function closePrompt() {
@@ -518,14 +526,14 @@
         }
       })();
     </script>
-    <script src="Build/07566113ee71c905267728a8884a9f56.loader.js"></script>
+    <script src="Build/14f03469170b55c5a2291b3e7740e22d.loader.js"></script>
     <script>
       var canvas = document.querySelector("#unity-canvas");
       createUnityInstance(canvas, {
         arguments: [],
-        dataUrl: "Build/08fb7794d2fb69a8ca3ae77d1d35bd51.data.unityweb",
-        frameworkUrl: "Build/4df40a1783b794719e31d8f2a3464945.framework.js.unityweb",
-        codeUrl: "Build/4de5e5914ca7737d8bc5cd5a93f3949b.wasm.unityweb",
+        dataUrl: "Build/47c0c1a68ab8a872f4e0e2cdeb3993b5.data.unityweb",
+        frameworkUrl: "Build/7740b1bffffedf4e1cdac7b54ebe2538.framework.js.unityweb",
+        codeUrl: "Build/2aaf26b9ed9ebbc052da7a3cc8f80fdc.wasm.unityweb",
         streamingAssetsUrl: "StreamingAssets",
         companyName: "DefaultCompany",
         productName: "CapitalGain",
